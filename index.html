@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quản lý săn đơn</title>
+<style>
+:root{--green:#16a34a;--dark:#166534;--bg:#f3f7f4;--line:#dce8df}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px/1.5 Arial,sans-serif;color:#173323}
+header{background:#138b43;color:white;padding:18px max(18px,calc((100% - 1100px)/2));font-weight:700;font-size:20px}
+main{max-width:1100px;margin:24px auto;padding:0 16px}.top{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
+.card{background:white;border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 3px 12px #163b2110}
+h2{font-size:18px;margin:0 0 14px}.muted{color:#688071}.balance{font-size:30px;font-weight:800;color:var(--dark)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:15px}.stat{background:#effaf2;padding:12px;border-radius:10px}.stat b{display:block;font-size:20px}
+button{border:0;border-radius:9px;padding:11px 16px;font-weight:700;cursor:pointer;background:var(--green);color:white}
+button.secondary{background:#e8f4eb;color:#176333}button.danger{background:#b42318}button:disabled{opacity:.5;cursor:not-allowed}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.field{display:grid;gap:6px;margin:10px 0}
+input,select{width:100%;padding:11px;border:1px solid #cbdacf;border-radius:8px;font:inherit}
+table{width:100%;border-collapse:collapse;margin-top:10px}th,td{text-align:left;padding:12px 9px;border-bottom:1px solid var(--line)}th{color:#607767;font-size:13px}
+.pill{padding:4px 9px;border-radius:99px;background:#fff4d6;color:#8b5a00;font-size:12px}.done{background:#e4f7e9;color:#176333}.failed{background:#fde9e7;color:#a1261c}
+.section{margin-top:18px}.note{background:#fff8e7;border:1px solid #f0dfae;padding:12px;border-radius:10px;color:#755515;margin-top:16px}
+@media(max-width:700px){.top{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}table{font-size:13px}.card{padding:15px}}
+</style></head>
+<body>
+<header>HỆ THỐNG QUẢN LÝ SĂN ĐƠN</header>
+<main>
+<div class="top">
+<section class="card">
+<h2>Tổng quan tài khoản</h2><div class="muted">Số dư mô phỏng</div><div class="balance" id="balance">12.500.000 đ</div>
+<div class="stats"><div class="stat"><span class="muted">Tổng đơn</span><b id="total">0</b></div><div class="stat"><span class="muted">Hoàn thành</span><b id="completed">0</b></div><div class="stat"><span class="muted">Đang chờ</span><b id="pending">0</b></div></div>
+<div class="actions"><button id="start">BẮT ĐẦU SĂN ĐƠN</button><button class="secondary" id="reset">Đặt lại dữ liệu mẫu</button></div>
+</section>
+<section class="card">
+<h2>Tạo đơn hàng</h2>
+<div class="field"><label for="product">Tên đơn / sản phẩm</label><input id="product" placeholder="Ví dụ: Đơn hàng mẫu"></div>
+<div class="field"><label for="price">Giá trị đơn (VNĐ)</label><input id="price" type="number" min="1" step="1000" value="12500000"></div>
+<div class="field"><label for="detail">Ghi chú</label><input id="detail" placeholder="Thông tin bổ sung (không bắt buộc)"></div>
+<button id="add">Thêm vào danh sách</button>
+</section></div>
+<section class="card section">
+<h2>Danh sách đơn hàng</h2>
+<div style="overflow-x:auto"><table><thead><tr><th>Mã đơn</th><th>Sản phẩm</th><th>Giá trị</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="orders"></tbody></table></div>
+<div class="note">Đây là bản demo chạy trên trình duyệt, dữ liệu lưu trên máy của bạn. Số dư và đơn hàng không kết nối ngân hàng, ví điện tử hay hệ thống bán hàng thật.</div>
+</section>
+<section class="card section"><h2>Nhật ký hoạt động</h2><div id="log" class="muted">Chưa có hoạt động.</div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let orders=JSON.parse(localStorage.getItem('orders-demo')||'[]');
+function money(n){return Number(n).toLocaleString('vi-VN')+' đ'}
+function save(){localStorage.setItem('orders-demo',JSON.stringify(orders));render()}
+function log(msg){$('log').textContent=new Date().toLocaleString('vi-VN')+' — '+msg}
+function render(){
+ $('orders').innerHTML='';
+ orders.forEach((o,i)=>{const tr=document.createElement('tr');
+ const status=o.status==='Hoàn thành'?'done':o.status==='Thất bại'?'failed':'';
+ tr.innerHTML=`<td>${o.id}</td><td>${escapeHtml(o.name)}<div class="muted">${escapeHtml(o.detail||'')}</div></td><td>${money(o.price)}</td><td><span class="pill ${status}">${o.status}</span></td><td></td>`;
+ const cell=tr.lastElementChild;
+ if(o.status==='Chờ xử lý'){const b=document.createElement('button');b.textContent='Gửi đơn';b.onclick=()=>submitOrder(i);cell.append(b)}
+ else cell.textContent='—';
+ $('orders').append(tr);
+ });
+ $('total').textContent=orders.length;$('completed').textContent=orders.filter(o=>o.status==='Hoàn thành').length;
+ $('pending').textContent=orders.filter(o=>o.status==='Chờ xử lý').length;
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('add').onclick=()=>{const name=$('product').value.trim(),price=Number($('price').value);
+ if(!name||!Number.isFinite(price)||price<=0){alert('Vui lòng nhập tên đơn và giá trị hợp lệ.');return}
+ orders.unshift({id:'DH'+Date.now().toString().slice(-8),name,price,detail:$('detail').value.trim(),status:'Chờ xử lý'});
+ save();log('Đã tạo đơn '+orders[0].id);$('product').value='';};
+function submitOrder(i){const o=orders[i];if(!confirm(`Xác nhận gửi đơn ${o.id} với giá trị ${money(o.price)}?`))return;
+ // Demo only: không gửi dữ liệu ra website hoặc thực hiện thanh toán.
+ o.status='Hoàn thành';save();log('Đã xác nhận thao tác demo cho '+o.id);
+}
+$('start').onclick=()=>{const o=orders.find(x=>x.status==='Chờ xử lý');if(!o){alert('Chưa có đơn nào đang chờ. Hãy tạo đơn trước.');return}
+ const i=orders.indexOf(o);submitOrder(i)};
+$('reset').onclick=()=>{if(!confirm('Xóa dữ liệu demo và tạo lại đơn mẫu?'))return;
+ orders=[{id:'DH00000001',name:'Đơn hàng mẫu',price:12500000,detail:'Dữ liệu minh họa',status:'Chờ xử lý'}];save();log('Đã khôi phục dữ liệu mẫu')};
+render();
+</script></body></html>
